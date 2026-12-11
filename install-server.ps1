@@ -25,8 +25,8 @@ $ProgressPreference = 'SilentlyContinue'
 # release host requires TLS 1.2. The shell installer states the same floor with `--tlsv1.2`.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$VERSION = '0.10.1'
-$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.10.1'
+$VERSION = '0.11.0'
+$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.11.0'
 $KEY_ID = 'cosyncing-release-2026-09-13'
 # Only the P-256 key is embedded. The Ed25519 sibling is deliberately absent: Windows CNG exposes no
 # Ed25519 algorithm identifier and .NET Framework has no implementation, so carrying that key would ship a
@@ -40,8 +40,8 @@ $MINIMUM_BUN = '1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 $PINNED_BUN = '1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-$ARTIFACT_TABLE = 'cosyncing-app.js 316f20a07c96ed282f66ca5fd6f39fed7820832b232d96146953bd17c1de9270 3472483
-cosyncing-web-app.tar.gz 093fdfc864e47e3552cd8254277b2527d2d17b99755aa321a047ecf5d6568fd4 18833677'
+$ARTIFACT_TABLE = 'cosyncing-app.js a12767065b34a77903202b4b807abd5e59e0aefbe7e7cb3e6735ea7c68c5cc9f 3569616
+cosyncing-web-app.tar.gz deba4240626335e1874bae0e9993ea6346f28220852885a035f6c4babe212c6d 18842429'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>". One table serves both
 # installers, so rows for hosts this script cannot run on are present and inert.
 $BUN_TABLE = 'linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
@@ -61,9 +61,9 @@ $BUN_RELEASE_BASE = 'https://github.com/oven-sh/bun/releases/download'
 $INSTALL_MODE = 'server'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". One table serves all
 # four installers, so rows for hosts this script cannot run on are present and inert.
-$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.10.1-linux-x64.tar.gz 01b27b1032ec77df9721bd8fac84641084f269d72253f142f2795c970faccee1 21573298
-macos-arm64 cosyncing-client-0.10.1-macos-arm64-unsigned.zip c4e3fe91ee9e1e8bd783028c12cab087fba6dcd45baf08616f63551b87d4165d 39307274
-windows-x64 cosyncing-client-0.10.1-windows-x64-unsigned.zip 72b53a4b7403d27da5e9fdcc056f6be88f8d7582ab2c9969c0b01bd1fb298af8 24860050'
+$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.11.0-linux-x64.tar.gz 57c471fbf26d7d190a67a632a387cd54662fbfc61733f750c30d01d6356940b4 21626672
+macos-arm64 cosyncing-client-0.11.0-macos-arm64-unsigned.zip 18d9f1afbeaefc927e07baf28a94facd48b8b13fa5deed946c2a1d976c3568a5 39444682
+windows-x64 cosyncing-client-0.11.0-windows-x64-unsigned.zip 4ebd4ba8fa964e95c58f69a12e7367f588423d7da5ba8d28c72de13d77883037 24913596'
 
 # The one host this installer supports. Windows ARM64 and an x64 process emulated on ARM64 are refused
 # below, so there is nothing to select between.
@@ -813,19 +813,85 @@ function Test-ElevatedProcess {
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# A running desktop client holds its own executable open, and Windows will not rename the directory that
-# contains it. Both the preflight and the placement itself ask this, so the rule and its wording live once.
-function Assert-ClientNotRunning {
+function Select-InstallerText {
+  param([string] $English, [string] $Chinese)
+  if ($SETUP_LANGUAGE -ceq 'zh-Hans') { return $Chinese }
+  return $English
+}
+
+# The cosyncing.exe processes running from this client installation. Matched by executable path, never by
+# image name alone: the same app installed somewhere else is not ours to replace or stop. A process whose
+# path cannot be read (another user's, or one that has exited) is not counted as running from here.
+function Get-RunningClientProcess {
   param([Parameter(Mandatory = $true)][string] $ClientRoot)
+  $prefix = $ClientRoot.TrimEnd('\') + '\'
   foreach ($candidate in @(Get-Process -Name 'cosyncing' -ErrorAction SilentlyContinue)) {
     $candidatePath = ''
-    try { $candidatePath = $candidate.Path } catch { $candidatePath = '' }
-    if ($candidatePath -and $candidatePath.StartsWith($ClientRoot,
-        [StringComparison]::OrdinalIgnoreCase)) {
-      Fail ("the desktop client is running from $ClientRoot and Windows cannot replace it while it " +
-        'is open; quit it (from its icon in the notification area if its window is closed) and run ' +
-        'this installer again')
+    try { if (-not $candidate.HasExited) { $candidatePath = $candidate.Path } } catch { $candidatePath = '' }
+    if ($candidatePath -and $candidatePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+      Write-Output $candidate
     }
+  }
+}
+
+# Force quit. Closing the window is not enough: the app keeps running in the notification area, and a
+# close request (taskkill without /F) is answered the same way. Each process is ended outright, by the
+# same Process object whose path was just read, then given up to ten seconds to be gone. Never throws;
+# the running check that follows decides.
+function Stop-RunningClient {
+  param([Parameter(Mandatory = $true)][string] $ClientRoot)
+  foreach ($candidate in @(Get-RunningClientProcess -ClientRoot $ClientRoot)) {
+    try { $candidate.Kill(); [void] $candidate.WaitForExit(10000) } catch { } finally { $candidate.Dispose() }
+  }
+}
+
+# A running desktop client holds its own executable open, and Windows will not rename the directory that
+# contains it. Both the preflight and the placement itself ask this, so the rule and its wording live once.
+# At a console the operator chooses: retry once they have quit it, force quit it, or cancel. Without one
+# (or on cancel) the run stops with the refusal, as it always has. Nothing is mid-change at either call:
+# the preflight precedes every write, and the placement precedes the retire step.
+function Assert-ClientNotRunning {
+  param([Parameter(Mandatory = $true)][string] $ClientRoot)
+  $refusal = Select-InstallerText ("the desktop client is running from $ClientRoot and Windows cannot replace it while it " +
+    'is open; quit it (from its icon in the notification area if its window is closed) and run ' +
+    'this installer again') ((Get-InstallerText '5qGM6Z2i5a6i5oi356uv5q2j5Zyo5LuOIHswfSDov5DooYzvvIxXaW5kb3dzIOaXoOazleWcqOWug+aJk+W8gOaXtuabv+aNouWug++8m+ivt+mAgOWHuuWuouaIt+err++8iOWmguaenOeql+WPo+W3suWFs+mXre+8jOivt+S7jumAmuefpeWMuuWfn+eahOWbvuagh+mAgOWHuu+8ie+8jOeEtuWQjumHjeaWsOi/kOihjOatpOWuieijheeoi+W6jw==') -f $ClientRoot)
+  $previous = ''
+  while (@(Get-RunningClientProcess -ClientRoot $ClientRoot).Count -gt 0) {
+    if ([Console]::IsInputRedirected) { Fail $refusal }
+    Write-Host ''
+    switch -Exact ($previous) {
+      'retry' {
+        Write-Host (Select-InstallerText "The desktop client is still running from $ClientRoot." `
+          ((Get-InstallerText '5qGM6Z2i5a6i5oi356uv5LuN5Zyo5LuOIHswfSDov5DooYzjgII=') -f $ClientRoot))
+      }
+      'force-quit' {
+        Write-Host (Select-InstallerText "The desktop client is still running from $ClientRoot after force quit." `
+          ((Get-InstallerText '5by65Yi26YCA5Ye65ZCO77yM5qGM6Z2i5a6i5oi356uv5LuN5Zyo5LuOIHswfSDov5DooYzjgII=') -f $ClientRoot))
+      }
+      default {
+        Write-Host (Select-InstallerText ("The desktop client is running from $ClientRoot, and Windows cannot replace it " +
+          'while it is open.') ((Get-InstallerText '5qGM6Z2i5a6i5oi356uv5q2j5Zyo5LuOIHswfSDov5DooYzvvIxXaW5kb3dzIOaXoOazleWcqOWug+aJk+W8gOaXtuabv+aNouWug+OAgg==') -f $ClientRoot))
+      }
+    }
+    Write-Host (Select-InstallerText ("  1) Retry, after quitting it (from its icon in the notification area if its window is closed)`n" +
+      "  2) Force quit the desktop client (ends it immediately)`n  q) Cancel") `
+      (Get-InstallerText 'ICAxKSDph43or5XvvIjor7flhYjpgIDlh7rlrqLmiLfnq6/vvJvlpoLmnpznqpflj6Plt7LlhbPpl63vvIzor7fku47pgJrnn6XljLrln5/nmoTlm77moIfpgIDlh7rvvIkKICAyKSDlvLrliLbpgIDlh7rmoYzpnaLlrqLmiLfnq6/vvIjnq4vljbPnu5PmnZ/lrqLmiLfnq6/vvIkKICBxKSDlj5bmtog='))
+    $choice = ''
+    while (-not $choice) {
+      # A console that cannot be read (a NonInteractive host, or input at its end) is a cancel, never
+      # permission to go on, and never an endless run of empty answers retrying.
+      try { $answer = Read-Host '[1/2/q, Enter = 1]' } catch { Fail $refusal }
+      if ($null -eq $answer) { Fail $refusal }
+      switch -Exact ($answer) {
+        '' { $choice = 'retry' }
+        '1' { $choice = 'retry' }
+        '2' { $choice = 'force-quit' }
+        'q' { Fail $refusal }
+        default { Write-Host (Select-InstallerText 'Please enter 1, 2 or q.' (Get-InstallerText '6K+36L6T5YWlIDHjgIEyIOaIliBx44CC')) }
+      }
+    }
+    if ($choice -ceq 'force-quit') { Stop-RunningClient -ClientRoot $ClientRoot }
+    $previous = $choice
   }
 }
 

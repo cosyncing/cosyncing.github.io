@@ -3,8 +3,8 @@ set -eu
 
 umask 077
 
-VERSION='0.10.1'
-BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.10.1'
+VERSION='0.11.0'
+BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.11.0'
 KEY_ID='cosyncing-release-2026-09-13'
 PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQTIxMi9qTUZHSGVNQTRHRkFOY3F1aHJqeHpOT0EzN1hYcFViWWo0bHVzSTg9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo='
 P256_PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFWWR3Rm14Wk11NFNyTnpJMkFycm9jODNOcWxWVQp1RGR4OUFlR2lsVGlMaWFaMW1haEFzanRqb3hvMjZRTlAybm5JQ3VYcitpSVFyUlFXUlBKOFgrTEZRPT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='
@@ -16,8 +16,8 @@ MINIMUM_BUN='1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 PINNED_BUN='1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-ARTIFACT_TABLE='cosyncing-app.js 316f20a07c96ed282f66ca5fd6f39fed7820832b232d96146953bd17c1de9270 3472483
-cosyncing-web-app.tar.gz 093fdfc864e47e3552cd8254277b2527d2d17b99755aa321a047ecf5d6568fd4 18833677'
+ARTIFACT_TABLE='cosyncing-app.js a12767065b34a77903202b4b807abd5e59e0aefbe7e7cb3e6735ea7c68c5cc9f 3569616
+cosyncing-web-app.tar.gz deba4240626335e1874bae0e9993ea6346f28220852885a035f6c4babe212c6d 18842429'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>".
 BUN_TABLE='linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
 linux-x64 bun-linux-x64-baseline.zip 1fc2edac843102909e3a1be1d8d9802cc6071cf074e67e88231f4ffe0f8b397b
@@ -36,9 +36,9 @@ BUN_RELEASE_BASE='https://github.com/oven-sh/bun/releases/download'
 INSTALL_MODE='all'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". Rows for hosts this
 # script cannot resolve are inert, exactly like the Bun table's.
-CLIENT_TABLE='linux-x64 cosyncing-client-0.10.1-linux-x64.tar.gz 01b27b1032ec77df9721bd8fac84641084f269d72253f142f2795c970faccee1 21573298
-macos-arm64 cosyncing-client-0.10.1-macos-arm64-unsigned.zip c4e3fe91ee9e1e8bd783028c12cab087fba6dcd45baf08616f63551b87d4165d 39307274
-windows-x64 cosyncing-client-0.10.1-windows-x64-unsigned.zip 72b53a4b7403d27da5e9fdcc056f6be88f8d7582ab2c9969c0b01bd1fb298af8 24860050'
+CLIENT_TABLE='linux-x64 cosyncing-client-0.11.0-linux-x64.tar.gz 57c471fbf26d7d190a67a632a387cd54662fbfc61733f750c30d01d6356940b4 21626672
+macos-arm64 cosyncing-client-0.11.0-macos-arm64-unsigned.zip 18d9f1afbeaefc927e07baf28a94facd48b8b13fa5deed946c2a1d976c3568a5 39444682
+windows-x64 cosyncing-client-0.11.0-windows-x64-unsigned.zip 4ebd4ba8fa964e95c58f69a12e7367f588423d7da5ba8d28c72de13d77883037 24913596'
 
 fail() {
   # Mirrors install.ps1: a red marker in front of a plain sentence, and only when stderr is a terminal,
@@ -1204,10 +1204,16 @@ fi
 # Where the client will look, which is not always where the broker keeps its state. On a sandboxed macOS
 # client that is the container; everywhere else it is the state home the installer and broker share.
 if [ "$OS" = Darwin ] && [ -z "$CLIENT_SKIP" ]; then
-  # The sandboxed app cannot spawn Bun outside its container. Install its narrow,
-  # independent same-user helper through the already authenticated JS bundle.
-  if ! "$BUN_BIN" "$APPLICATION" client-update install-helper >/dev/null; then
-    printf 'Desktop updates: helper setup needs attention; Download remains available.\n' >&2
+  if [ -n "$CLIENT_CONTAINER" ]; then
+    # The sandboxed app cannot spawn Bun outside its container. Install its narrow,
+    # independent same-user helper through the already authenticated JS bundle.
+    if ! "$BUN_BIN" "$APPLICATION" client-update install-helper >/dev/null; then
+      printf 'Desktop updates: helper setup needs attention; Download remains available.\n' >&2
+    fi
+  else
+    # An unsandboxed app spawns the helper itself and needs no bridge. Retire one an earlier sandboxed
+    # install left behind; a bridge that changed since, or a running desktop update, keeps it.
+    "$BUN_BIN" "$APPLICATION" client-update refresh-helper >/dev/null 2>&1 || :
   fi
 fi
 HANDOFF_HOME="$STATE_HOME"
