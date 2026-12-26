@@ -3,8 +3,8 @@ set -eu
 
 umask 077
 
-VERSION='0.14.0'
-BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.14.0'
+VERSION='0.15.1'
+BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.15.1'
 KEY_ID='cosyncing-release-2026-09-13'
 PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQTIxMi9qTUZHSGVNQTRHRkFOY3F1aHJqeHpOT0EzN1hYcFViWWo0bHVzSTg9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo='
 P256_PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFWWR3Rm14Wk11NFNyTnpJMkFycm9jODNOcWxWVQp1RGR4OUFlR2lsVGlMaWFaMW1haEFzanRqb3hvMjZRTlAybm5JQ3VYcitpSVFyUlFXUlBKOFgrTEZRPT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='
@@ -16,8 +16,8 @@ MINIMUM_BUN='1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 PINNED_BUN='1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-ARTIFACT_TABLE='cosyncing-app.js d16a0c017a18dbac627a85328c26fbf0d760fa8a189042be697ac92d4f5752f3 3623044
-cosyncing-web-app.tar.gz 29c7fc75db15402e69b027fa8b2bb57415a4b0259b4a2fdc1cc2f944fab19309 18885650'
+ARTIFACT_TABLE='cosyncing-app.js fa4322cc41f2f2374bfa931f29ae203440378e4fe16dfc650049ee7466106bdb 3632165
+cosyncing-web-app.tar.gz b64ba65c8ed0fa0a7020cb860c6895936b39bcd2f4f9de12eeb23a8061db2087 18891400'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>".
 BUN_TABLE='linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
 linux-x64 bun-linux-x64-baseline.zip 1fc2edac843102909e3a1be1d8d9802cc6071cf074e67e88231f4ffe0f8b397b
@@ -36,9 +36,9 @@ BUN_RELEASE_BASE='https://github.com/oven-sh/bun/releases/download'
 INSTALL_MODE='all'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". Rows for hosts this
 # script cannot resolve are inert, exactly like the Bun table's.
-CLIENT_TABLE='linux-x64 cosyncing-client-0.14.0-linux-x64.tar.gz 78b2b367d0f58fe6c2983462bbd8062ee1a09063270d6b3f75e2d1fea0bd8b30 21768519
-macos-arm64 cosyncing-client-0.14.0-macos-arm64-unsigned.zip 87c4285fb76be3569aeb405c4aebb8a9ec1ea5bf443140f730c2adfc545edc26 39733821
-windows-x64 cosyncing-client-0.14.0-windows-x64-unsigned.zip b10d685b949ca60e1443e61237a675deaa67d0516eb6507100f84c0ca684e7b0 25055612'
+CLIENT_TABLE='linux-x64 cosyncing-client-0.15.1-linux-x64.tar.gz 4ca9e1e993cc139753d6dcb427002bbb85595e30c26964fc44b9ae0f13a86bb9 21785180
+macos-arm64 cosyncing-client-0.15.1-macos-arm64-unsigned.zip 273160168fd38d8cf45b80ba1041bed8040c9496d01e4763f9939f451038b54b 39780800
+windows-x64 cosyncing-client-0.15.1-windows-x64-unsigned.zip dde22b8097ff43546a112d93b335db6544e0d4516787faf6c4198561b12be690 25072430'
 
 fail() {
   # Mirrors install.ps1: a red marker in front of a plain sentence, and only when stderr is a terminal,
@@ -745,6 +745,10 @@ adopt_npm_application() {
 # bootstrap-receipt synchronization fix could leave this installer's narrower receipt naming the previous
 # application bytes. Accept that historical state only when the owner-only setup receipt independently
 # proves the exact current file; every other mismatch remains a hard refusal.
+#
+# An interrupted `cosy update` leaves the same mismatch, with the file at one of the two builds it verified
+# and named in its journal. Accept those as well, for the application the setup receipt already claims:
+# reinstalling is how that machine is repaired.
 setup_receipt_owns_application() {
   install_state="$STATE_HOME/install-state.json"
   [ -f "$install_state" ] && [ ! -L "$install_state" ] || return 1
@@ -752,10 +756,25 @@ setup_receipt_owns_application() {
   mode="$(stat_mode "$install_state")"
   [ $(( 0$mode & 077 )) -eq 0 ] || return 1
   actual_sha="$(sha256_of "$APPLICATION")" || return 1
+  update_journal="$STATE_HOME/upgrade-journal.json"
+  if [ -f "$update_journal" ] && [ ! -L "$update_journal" ] \
+      && [ "$(stat_owner "$update_journal")" = "$(id -u)" ]; then
+    mode="$(stat_mode "$update_journal")"
+    [ $(( 0$mode & 077 )) -eq 0 ] || update_journal=''
+  else
+    update_journal=''
+  fi
   "$BUN_BIN" -e '
     import { readFileSync } from "node:fs";
     import { resolve } from "node:path";
-    const [statePath, application, actualSha] = Bun.argv.slice(1);
+    const [statePath, application, actualSha, journalPath] = Bun.argv.slice(1);
+    const updatePlaced = () => {
+      if (!journalPath) return false;
+      const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+      return journal.schemaVersion === 1 && journal.product === "cosyncing"
+        && resolve(journal.targetPath) === resolve(application)
+        && [journal.previousSha256, journal.expectedSha256].includes(actualSha);
+    };
     try {
       const state = JSON.parse(readFileSync(statePath, "utf8"));
       const records = Array.isArray(state.resources)
@@ -766,10 +785,10 @@ setup_receipt_owns_application() {
         && record?.kind === "binary" && resolve(record.target) === resolve(application)
         && ["package-hash", "receipt"].includes(record.ownership?.proof)
         && /^[0-9a-f]{64}$/.test(record.ownership?.installedSha256 ?? "")
-        && record.ownership.installedSha256 === actualSha;
+        && (record.ownership.installedSha256 === actualSha || updatePlaced());
       process.exit(owned ? 0 : 1);
     } catch { process.exit(1); }
-  ' "$install_state" "$APPLICATION" "$actual_sha" >/dev/null 2>&1
+  ' "$install_state" "$APPLICATION" "$actual_sha" "$update_journal" >/dev/null 2>&1
 }
 
 ensure_owned_directory "$STATE_HOME"
