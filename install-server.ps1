@@ -25,8 +25,8 @@ $ProgressPreference = 'SilentlyContinue'
 # release host requires TLS 1.2. The shell installer states the same floor with `--tlsv1.2`.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$VERSION = '0.14.0'
-$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.14.0'
+$VERSION = '0.15.1'
+$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.15.1'
 $KEY_ID = 'cosyncing-release-2026-09-13'
 # Only the P-256 key is embedded. The Ed25519 sibling is deliberately absent: Windows CNG exposes no
 # Ed25519 algorithm identifier and .NET Framework has no implementation, so carrying that key would ship a
@@ -40,8 +40,8 @@ $MINIMUM_BUN = '1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 $PINNED_BUN = '1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-$ARTIFACT_TABLE = 'cosyncing-app.js d16a0c017a18dbac627a85328c26fbf0d760fa8a189042be697ac92d4f5752f3 3623044
-cosyncing-web-app.tar.gz 29c7fc75db15402e69b027fa8b2bb57415a4b0259b4a2fdc1cc2f944fab19309 18885650'
+$ARTIFACT_TABLE = 'cosyncing-app.js fa4322cc41f2f2374bfa931f29ae203440378e4fe16dfc650049ee7466106bdb 3632165
+cosyncing-web-app.tar.gz b64ba65c8ed0fa0a7020cb860c6895936b39bcd2f4f9de12eeb23a8061db2087 18891400'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>". One table serves both
 # installers, so rows for hosts this script cannot run on are present and inert.
 $BUN_TABLE = 'linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
@@ -61,9 +61,9 @@ $BUN_RELEASE_BASE = 'https://github.com/oven-sh/bun/releases/download'
 $INSTALL_MODE = 'server'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". One table serves all
 # four installers, so rows for hosts this script cannot run on are present and inert.
-$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.14.0-linux-x64.tar.gz 78b2b367d0f58fe6c2983462bbd8062ee1a09063270d6b3f75e2d1fea0bd8b30 21768519
-macos-arm64 cosyncing-client-0.14.0-macos-arm64-unsigned.zip 87c4285fb76be3569aeb405c4aebb8a9ec1ea5bf443140f730c2adfc545edc26 39733821
-windows-x64 cosyncing-client-0.14.0-windows-x64-unsigned.zip b10d685b949ca60e1443e61237a675deaa67d0516eb6507100f84c0ca684e7b0 25055612'
+$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.15.1-linux-x64.tar.gz 4ca9e1e993cc139753d6dcb427002bbb85595e30c26964fc44b9ae0f13a86bb9 21785180
+macos-arm64 cosyncing-client-0.15.1-macos-arm64-unsigned.zip 273160168fd38d8cf45b80ba1041bed8040c9496d01e4763f9939f451038b54b 39780800
+windows-x64 cosyncing-client-0.15.1-windows-x64-unsigned.zip dde22b8097ff43546a112d93b335db6544e0d4516787faf6c4198561b12be690 25072430'
 
 # The one host this installer supports. Windows ARM64 and an x64 process emulated on ARM64 are refused
 # below, so there is nothing to select between.
@@ -1480,6 +1480,22 @@ try {
               $receiptTarget = if ($binaryReceipt) {
                 [IO.Path]::GetFullPath([string]$binaryReceipt.target)
               } else { '' }
+              $applicationSha = Get-Sha256 -Path $application
+              $placedBuilds = @([string]$binaryReceipt.ownership.installedSha256)
+              # An interrupted update leaves the application at one of the two builds it verified and named
+              # in its journal. Reinstalling over it is how that machine is repaired.
+              $journalPath = Join-Path $stateHome 'upgrade-journal.json'
+              if ($placedBuilds -cnotcontains $applicationSha -and
+                  (Test-Path -LiteralPath $journalPath -PathType Leaf) -and
+                  (-not (Test-ReparsePoint -Item (Get-Item -LiteralPath $journalPath -Force))) -and
+                  (Get-PathOwnerSid -Path $journalPath) -eq $CURRENT_USER_SID) {
+                $journal = [IO.File]::ReadAllText($journalPath) | ConvertFrom-Json
+                if ($journal.schemaVersion -eq 1 -and $journal.product -ceq 'cosyncing' -and
+                    [string]::Equals([IO.Path]::GetFullPath([string]$journal.targetPath),
+                      [IO.Path]::GetFullPath($application), [StringComparison]::OrdinalIgnoreCase)) {
+                  $placedBuilds += @([string]$journal.previousSha256, [string]$journal.expectedSha256)
+                }
+              }
               $setupOwnsApplication = $installState.schemaVersion -eq 1 -and
                 $installState.product -ceq 'cosyncing' -and
                 $installState.setup.status -ceq 'committed' -and
@@ -1488,7 +1504,7 @@ try {
                   [StringComparison]::OrdinalIgnoreCase) -and
                 @('package-hash', 'receipt') -ccontains $binaryReceipt.ownership.proof -and
                 $binaryReceipt.ownership.installedSha256 -cmatch '^[0-9a-f]{64}$' -and
-                (Get-Sha256 -Path $application) -ceq $binaryReceipt.ownership.installedSha256
+                $placedBuilds -ccontains $applicationSha
             } catch {
               $setupOwnsApplication = $false
             }
