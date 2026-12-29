@@ -25,8 +25,8 @@ $ProgressPreference = 'SilentlyContinue'
 # release host requires TLS 1.2. The shell installer states the same floor with `--tlsv1.2`.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$VERSION = '0.16.5'
-$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.16.5'
+$VERSION = '0.16.6'
+$BASE_URL = 'https://github.com/cosyncing/cosyncing/releases/download/broker-v0.16.6'
 $KEY_ID = 'cosyncing-release-2026-09-13'
 # Only the P-256 key is embedded. The Ed25519 sibling is deliberately absent: Windows CNG exposes no
 # Ed25519 algorithm identifier and .NET Framework has no implementation, so carrying that key would ship a
@@ -40,8 +40,8 @@ $MINIMUM_BUN = '1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 $PINNED_BUN = '1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-$ARTIFACT_TABLE = 'cosyncing-app.js 4900fa212b48b1f2e99902edd5b17424595d4d306b62bb6b6f58de2a97df1d5e 3647568
-cosyncing-web-app.tar.gz c6066bf5f5b1b288d8ec4d3a5d0e3ff9d56840fbd64a5142771a835c1f406cf4 18935492'
+$ARTIFACT_TABLE = 'cosyncing-app.js a8bd04d9e080557db06e1da315f54e0cab096e33eab2742033c7fc34cd95e348 3648970
+cosyncing-web-app.tar.gz faa07907f7b222530465dd80be4c9c870ef7a8c55c1237abbaacee2d665c9d7d 18941095'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>". One table serves both
 # installers, so rows for hosts this script cannot run on are present and inert.
 $BUN_TABLE = 'linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
@@ -61,9 +61,9 @@ $BUN_RELEASE_BASE = 'https://github.com/oven-sh/bun/releases/download'
 $INSTALL_MODE = 'server'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". One table serves all
 # four installers, so rows for hosts this script cannot run on are present and inert.
-$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.16.5-linux-x64.tar.gz 5324c612946531f6a11e0dbaae01db416757ebf9a64ac725937d157c84fc2bbc 21910548
-macos-arm64 cosyncing-client-0.16.5-macos-arm64-unsigned.zip e9c94a369ea75350e8f135f9702977c67955e23f4304f62719d45b00ad82557b 40024485
-windows-x64 cosyncing-client-0.16.5-windows-x64-unsigned.zip 5b061797c8821c8ab8ed7a87a8a2a5f168542041abb6915229ced1404ca9aed9 25201002'
+$CLIENT_TABLE = 'linux-x64 cosyncing-client-0.16.6-linux-x64.tar.gz 175ede19eaddb5cf8b71f3366c23b50a77f5e87afd325b287bddbd1d160b98c1 21919854
+macos-arm64 cosyncing-client-0.16.6-macos-arm64-unsigned.zip 5db577106f719e6b21ef3b088edc597a67c242b696ad1e0cfd3798a80720e8d3 40059396
+windows-x64 cosyncing-client-0.16.6-windows-x64-unsigned.zip d5249a74cfa9327f64b07e8e8d5684d63d3aef352cff2b0d4401e6d50447cd7d 25207069'
 
 # The one host this installer supports. Windows ARM64 and an x64 process emulated on ARM64 are refused
 # below, so there is nothing to select between.
