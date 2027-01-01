@@ -3,8 +3,8 @@ set -eu
 
 umask 077
 
-VERSION='0.17.0'
-BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.17.0'
+VERSION='0.18.0'
+BASE_URL='https://github.com/cosyncing/cosyncing/releases/download/broker-v0.18.0'
 KEY_ID='cosyncing-release-2026-09-13'
 PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQTIxMi9qTUZHSGVNQTRHRkFOY3F1aHJqeHpOT0EzN1hYcFViWWo0bHVzSTg9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo='
 P256_PUBLIC_KEY_B64='LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFWWR3Rm14Wk11NFNyTnpJMkFycm9jODNOcWxWVQp1RGR4OUFlR2lsVGlMaWFaMW1haEFzanRqb3hvMjZRTlAybm5JQ3VYcitpSVFyUlFXUlBKOFgrTEZRPT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='
@@ -16,8 +16,8 @@ MINIMUM_BUN='1.4.3'
 # The Bun this installer places, which every BUN_TABLE build is. Never below MINIMUM_BUN.
 PINNED_BUN='1.4.3'
 # One row per artifact this installer places: "<name> <sha256> <size>".
-ARTIFACT_TABLE='cosyncing-app.js 8d26bf805e86386de09cf4d31ae34eb3e4ae4cecf5341c9337b1baa95598be8e 3659438
-cosyncing-web-app.tar.gz 504975ecc8bf1e17ff9fc10b9b85698fbe667794af1b32d2254b8405b191ca1e 18953622'
+ARTIFACT_TABLE='cosyncing-app.js 19db1f850b9366b36d0d43f5691b94ae0ab3b3d052ac2ee57bcb5588554028fa 3662247
+cosyncing-web-app.tar.gz 628ab92d7590e5a4308a1c2db8211df9d607324e59b3880de3c6f084db5cbbbd 19555519'
 # Official Bun builds for PINNED_BUN, most likely first: "<host> <asset> <sha256>".
 BUN_TABLE='linux-x64 bun-linux-x64.zip 3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
 linux-x64 bun-linux-x64-baseline.zip 1fc2edac843102909e3a1be1d8d9802cc6071cf074e67e88231f4ffe0f8b397b
@@ -36,9 +36,9 @@ BUN_RELEASE_BASE='https://github.com/oven-sh/bun/releases/download'
 INSTALL_MODE='server'
 # One row per desktop client this release publishes: "<host> <asset> <sha256> <size>". Rows for hosts this
 # script cannot resolve are inert, exactly like the Bun table's.
-CLIENT_TABLE='linux-x64 cosyncing-client-0.17.0-linux-x64.tar.gz cff03f7f27d6b3cdb3dd88dc4c4e5bd2c2378828f114805619674c2f14a69d60 129443585
-macos-arm64 cosyncing-client-0.17.0-macos-arm64-unsigned.zip f94783f0edfac4df5dd6ad40234fd7e646d219f384005724e679e62f700cf33a 126104480
-windows-x64 cosyncing-client-0.17.0-windows-x64-unsigned.zip dc07d6109a7906258d8ff0483f7f282a0788ca965c7681310e475f7518e77245 163737264'
+CLIENT_TABLE='linux-x64 cosyncing-client-0.18.0-linux-x64.tar.gz fd2a9269300eb2d61d59e697ffdbe2c69cbd34c9e04aa94d678085cbdf1f7230 129455516
+macos-arm64 cosyncing-client-0.18.0-macos-arm64-unsigned.zip defe790aaef766fe69f030886d635e9c936ad8a7d54cb0e46b72100828de3b19 126108205
+windows-x64 cosyncing-client-0.18.0-windows-x64-unsigned.zip 3d6102380a7e08c62de0188e22ecbcea4c31f0903026f549ab9a475e60f5b0c1 163740990'
 
 fail() {
   # Mirrors install.ps1: a red marker in front of a plain sentence, and only when stderr is a terminal,
